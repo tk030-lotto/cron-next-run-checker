@@ -1,0 +1,8 @@
+# 許可リスト方式: すべて除外して、公開するものだけを許可する
+/*
+!/.gitignore
+!/index.html
+!/styles.css
+!/js/
+!/LICENSE
+!/README.md

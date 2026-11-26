@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'none';">
+  <title>cron式 次回実行日時チェッカー</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23121215'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%233b82f6' stroke-width='2.5'/%3E%3Cpath d='M16 10v6l4 2.5' fill='none' stroke='%23f4f4f5' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="page-header">
+      <h1>cron式 次回実行日時チェッカー</h1>
+      <p class="page-subtitle">5フィールドの cron 式の意味と、基準日時より後の次回実行日時（最大5件）を確認するツールです。</p>
+    </header>
+
+    <main class="main-content">
+      <section class="card" aria-labelledby="input-section-heading">
+        <h2 id="input-section-heading" class="section-label">入力と基準日時</h2>
+
+        <div class="field-group">
+          <label for="cron-input" class="field-label">cron 式（5フィールド）</label>
+          <p id="cron-hint" class="field-hint">
+            書式: <code>分 時 日 月 曜日</code>（半角スペース区切り） — 例:
+            <code>30 9 * * 1</code> / <code>*/15 * * * *</code> / <code>0 9 * * 1-5</code>
+          </p>
+          <input
+            id="cron-input"
+            class="text-input input-mono"
+            type="text"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="done"
+            placeholder="例: 30 9 * * 1"
+            aria-describedby="cron-hint"
+          >
+        </div>
+
+        <div class="field-group field-group-last">
+          <label for="base-datetime" class="field-label">基準日時（ローカル時刻）</label>
+          <p id="base-datetime-hint" class="field-hint">この日時より後の実行日時を時刻の昇順に算出します。</p>
+          <div class="base-datetime-row">
+            <input
+              id="base-datetime"
+              class="text-input input-mono"
+              type="datetime-local"
+              aria-describedby="base-datetime-hint"
+            >
+            <button type="button" id="reset-now-btn" class="btn btn-secondary">現在時刻に戻す</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="error-section" class="card card-error" role="status" aria-live="polite" hidden>
+        <h2 class="section-label section-label-error">入力内容の確認</h2>
+        <p id="cron-error" class="error-primary"></p>
+        <ul id="cron-error-list" class="error-list" hidden></ul>
+      </section>
+
+      <section id="empty-section" class="card card-muted">
+        <h2 class="section-label">表示エリア</h2>
+        <p class="empty-message">上の入力欄に 5 フィールドの cron 式を入力すると、式の解釈と次回の実行日時（最大5件）が表示されます。</p>
+      </section>
+
+      <section id="description-section" class="card card-accent" aria-live="polite" hidden>
+        <h2 class="section-label">式の解釈</h2>
+        <p id="cron-description" class="description-text"></p>
+        <p id="cron-normalized" class="normalized-expr"></p>
+      </section>
+
+      <section id="schedule-section" class="card" aria-live="polite" hidden>
+        <h2 id="schedule-heading" class="section-label">次回の実行日時（最大5件）</h2>
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="schedule-heading">
+          <table class="schedule-table">
+            <caption class="visually-hidden">基準日時より後の次回実行日時一覧</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="col-index">#</th>
+                <th scope="col">実行日時（ローカル時刻）</th>
+              </tr>
+            </thead>
+            <tbody id="schedule-tbody"></tbody>
+          </table>
+        </div>
+        <p id="schedule-note" class="schedule-note" hidden></p>
+      </section>
+
+      <section id="disclaimer" class="card card-muted" aria-labelledby="disclaimer-heading">
+        <h2 id="disclaimer-heading" class="section-label">注記・仕様</h2>
+        <ul class="notice-list">
+          <li>計算はお使いのブラウザのローカル時刻で行います。GitHub Actions のスケジュールは UTC で評価されるため、日本時間（JST）で試す場合は時差を読み替えてください（例：JST 9:00 は UTC 0:00）。</li>
+          <li>夏時間（DST）のある地域では、存在しない時刻はスキップされ、重複する時刻は1回だけ表示されます。</li>
+          <li>探索上限は基準日時から50年後の年まで（かつ内部探索反復上限まで）とし、次回実行日時を最大5件表示します（5件に満たない場合は見つかった件数のみ表示します）。</li>
+          <li>入力した式はブラウザ内のみで処理し、外部サーバーへの送信やブラウザへの保存（localStorage 等）は行いません。</li>
+          <li>対応形式は半角スペース区切りの 5 フィールド（分: 0〜59、時: 0〜23、日: 1〜31、月: 1〜12、曜日: 0〜7 ※0と7は日曜日）です。</li>
+          <li>6 フィールド形式（秒付き）、<code>@daily</code> などの別名表記、<code>JAN</code>・<code>MON</code> などの英字名、単一の値を左辺とする間隔指定（<code>5/15</code> など）には対応していません。</li>
+          <li>日（3番目）または曜日（5番目）のいずれかが <code>*</code> で始まる場合（<code>*/1</code>、<code>*/2</code> 等を含む）は、両方の条件を満たす日（AND）を対象とします（Vixie 系 cron の解釈）。どちらも <code>*</code> で始まらない場合は、どちらか一方に一致する日（OR）を対象とします。</li>
+          <li>免責：本ツールは無保証（as-is）で提供されます。利用によって生じた損害について作者は責任を負いません。</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      © 2026 Zero Dev (tk030) ·
+      <a href="https://github.com/tk030-lotto/cron-next-run-checker/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a> ·
+      <a href="https://zero-dev.jp/" target="_blank" rel="noopener noreferrer">zero-dev.jp</a> ·
+      <a href="#disclaimer">免責</a>
+    </footer>
+  </div>
+
+  <script src="./js/cron-parser.js"></script>
+  <script src="./js/cron-schedule.js"></script>
+  <script src="./js/cron-describe.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
